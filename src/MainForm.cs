@@ -21,7 +21,7 @@ namespace Androidzy
         CheckBox chkCold, chkSave, chkWipe, chkDebloat;
         ShareSync share;
         Label lblSub, lblDesc, lblStatus;
-        Button btnLaunch, btnStop;
+        Button btnLaunch, btnStop, btnEnvironment;
         TextBox txtLog;
 
         // first-run setup
@@ -212,21 +212,27 @@ namespace Androidzy
             btnStop = new Button(); btnStop.Text = "Stop"; btnStop.Size = new Size(90, 34); btnStop.Enabled = false;
             Button btnLogs = new Button(); btnLogs.Text = "Open logs"; btnLogs.Size = new Size(100, 34);
             Button btnShare = new Button(); btnShare.Text = "Share folder \u25BE"; btnShare.Size = new Size(120, 34);
+            btnEnvironment = new Button(); btnEnvironment.Text = "Environments..."; btnEnvironment.Size = new Size(115, 34);
+            btnEnvironment.Click += delegate
+            {
+                if (proc != null || downloading) return;
+                if (EnvironmentDialog.Show(this)) { Application.Restart(); Close(); }
+            };
             btnLaunch.Click += delegate { Launch(); };
             btnStop.Click += delegate { StopAsync(); };
             btnLogs.Click += delegate { try { Directory.CreateDirectory(Paths.LogDir); Process.Start(Paths.LogDir); } catch { } };
             ContextMenuStrip shareMenu = new ContextMenuStrip();
             shareMenu.Items.Add("Open share folder", null, delegate { try { EnsureShareFolder(); Process.Start(Paths.ShareDir); } catch { } });
             shareMenu.Items.Add("Move share folder...", null, delegate { ChooseShareFolder(); });
-            ToolStripItem miDefault = shareMenu.Items.Add("Use the Desktop folder again", null, delegate { SetShareFolder(""); });
+            ToolStripItem miDefault = shareMenu.Items.Add("Use this environment’s share folder", null, delegate { SetShareFolder(""); });
             shareMenu.Opening += delegate { miDefault.Enabled = st.ShareDir.Length > 0; };
             btnShare.Click += delegate { shareMenu.Show(btnShare, new Point(0, btnShare.Height)); };
             Button btnUsers = new Button(); btnUsers.Text = "Phone users \u25BE"; btnUsers.Size = new Size(125, 34);
             ContextMenuStrip usersMenu = new ContextMenuStrip();
             btnUsers.Click += delegate { FillUsersMenu(usersMenu); usersMenu.Show(btnUsers, new Point(0, btnUsers.Height)); };
             FlowLayoutPanel btns = new FlowLayoutPanel();
-            btns.AutoSize = true; btns.Margin = new Padding(3, 10, 3, 4);
-            btns.Controls.Add(btnLaunch); btns.Controls.Add(btnStop); btns.Controls.Add(btnShare); btns.Controls.Add(btnUsers); btns.Controls.Add(btnLogs);
+            btns.AutoSize = true; btns.MaximumSize = new Size(570, 0); btns.Margin = new Padding(3, 10, 3, 4);
+            btns.Controls.Add(btnLaunch); btns.Controls.Add(btnStop); btns.Controls.Add(btnShare); btns.Controls.Add(btnUsers); btns.Controls.Add(btnLogs); btns.Controls.Add(btnEnvironment);
             AddRoot(root, btns, SizeType.AutoSize);
 
             lblStatus = new Label(); lblStatus.AutoSize = true; lblStatus.Margin = new Padding(6, 4, 3, 6);
@@ -425,12 +431,10 @@ namespace Androidzy
             {
                 string d = Paths.ShareDir;
                 if (Directory.Exists(d)) return;
-                Directory.CreateDirectory(d);
-                File.WriteAllText(Path.Combine(d, "README.txt"),
-                    "Drop files into this folder while Androidzy is running and they are copied to the phone automatically.\r\n\r\n" +
-                    "  Photos       ->  Pictures/Androidzy\r\n  Videos       ->  Movies/Androidzy\r\n" +
-                    "  Music        ->  Music/Androidzy\r\n  Anything else ->  Download/Androidzy\r\n\r\n" +
-                    "Open Files (or Photos, a music or video app) on the phone to find them.\r\n");
+                string root = Path.GetFullPath(Paths.EnvironmentRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                string full = Path.GetFullPath(d);
+                if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return;
+                Directory.CreateDirectory(full);
             }
             catch { }
         }
@@ -471,11 +475,11 @@ namespace Androidzy
             catch { }
 
             st.LicenseAccepted = true; st.Save();
-            downloading = true; cancelDownload = false;
+            downloading = true; cancelDownload = false; btnEnvironment.Enabled = false;
             btnDownload.Enabled = false; chkLicense.Enabled = false; btnCancel.Enabled = true;
             prog.Value = 0;
             lblSetupStatus.Text = "Contacting Google...";
-            string sdk = Path.Combine(Paths.DataRoot, "sdk");
+            string sdk = Paths.Sdk;
             Thread t = new Thread(delegate() { DownloadWorker(sdk); });
             t.IsBackground = true;
             t.Start();
@@ -502,6 +506,7 @@ namespace Androidzy
         void OnDownloadDone(string error)
         {
             downloading = false;
+            btnEnvironment.Enabled = true;
             chkLicense.Enabled = true; btnCancel.Enabled = false;
             btnDownload.Enabled = chkLicense.Checked;
             if (error != null)
@@ -519,6 +524,7 @@ namespace Androidzy
         {
             btnLaunch.Enabled = !running && sdkReady;
             btnStop.Enabled = running;
+            btnEnvironment.Enabled = !running && !downloading;
             cbProfile.Enabled = cbRes.Enabled = nudCores.Enabled = cbRam.Enabled = cbFps.Enabled = !running;
             chkCold.Enabled = chkWipe.Enabled = chkSave.Enabled = chkDebloat.Enabled = !running;
         }
@@ -551,7 +557,6 @@ namespace Androidzy
 
             try
             {
-                Host.ApplyGpuPreference(prof);
                 Host.PrepareAvd(st, res, prof);
             }
             catch (Exception ex) { Error("Could not prepare the virtual device:\r\n" + ex.Message); return; }
@@ -577,17 +582,24 @@ namespace Androidzy
             if (cli.Verbose) a.Append(" -verbose");
 
             ProcessStartInfo psi = new ProcessStartInfo(Paths.Emulator, a.ToString());
-            psi.WorkingDirectory = Paths.EmuDir;
+            psi.WorkingDirectory = Paths.EnvironmentRoot;
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
             psi.EnvironmentVariables["ANDROID_SDK_ROOT"] = Paths.Sdk;
             psi.EnvironmentVariables["ANDROID_HOME"] = Paths.Sdk;
             psi.EnvironmentVariables["ANDROID_AVD_HOME"] = Paths.AvdHome;
+            psi.EnvironmentVariables["ANDROID_EMULATOR_HOME"] = Paths.UserHome;
+            psi.EnvironmentVariables["ANDROID_USER_HOME"] = Paths.UserHome;
+            psi.EnvironmentVariables["ANDROID_SDK_HOME"] = Paths.UserHome;
+            psi.EnvironmentVariables["ANDROID_ADB_SERVER_PORT"] = Paths.AdbPort.ToString();
+            psi.EnvironmentVariables["TEMP"] = Paths.TempDir;
+            psi.EnvironmentVariables["TMP"] = Paths.TempDir;
+            Directory.CreateDirectory(Paths.UserHome);
+            Directory.CreateDirectory(Paths.TempDir);
             psi.EnvironmentVariables["PATH"] = Path.Combine(Paths.Sdk, "platform-tools") + ";" + psi.EnvironmentVariables["PATH"];
             // Saving the quick-boot snapshot can take a while; the default grace period is only 20 s.
             psi.EnvironmentVariables["ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL"] = "60";
-            // The Windows GPU preference above orders the host GPUs, so index 0 is the GPU the profile pinned.
-            // Without this the emulator scores GPUs itself and can run Vulkan on a different GPU than GLES.
+            // Keep the Vulkan device selection local to this emulator process.
             if (prof.WinPref > 0) psi.EnvironmentVariables["ANDROID_EMU_VK_SELECT_GPU"] = "0";
             else psi.EnvironmentVariables.Remove("ANDROID_EMU_VK_SELECT_GPU");
 
@@ -602,7 +614,7 @@ namespace Androidzy
             txtLog.Clear(); recent.Clear(); booted = false; gpuInUse = "";
             AppendLog("> emulator.exe " + a);
             AppendLog("> SDK: " + Paths.Sdk);
-            AppendLog("> GPU profile: " + prof.Name + "  (Windows preference " + prof.WinPref + ")");
+            AppendLog("> GPU profile: " + prof.Name);
             if (prof.SoftwareVideo) AppendLog("> video: Android software decoders (goldfish host decoders off)");
             if (prof.DirectNetwork) AppendLog("> network: direct Wi-Fi (netsim packet streamer off)");
             if (featsSwitched) AppendLog("> boot features changed: cold boot this time");

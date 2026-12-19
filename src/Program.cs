@@ -14,6 +14,8 @@ namespace Androidzy
             try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 12288); }
             catch { try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { } }
 
+            try { Paths.EnsureWritableDataRoot(); Paths.EnvironmentId = EnvironmentStore.SelectedId; }
+            catch (Exception ex) { MessageBox.Show("The Androidzy data folder is not writable:\r\n" + ex.Message, "Androidzy", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
             bool created;
             string id = Paths.DataRoot.ToLowerInvariant().GetHashCode().ToString("x");
             using (Mutex m = new Mutex(true, @"Local\Androidzy_" + id, out created))

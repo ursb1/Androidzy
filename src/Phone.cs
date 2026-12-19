@@ -28,6 +28,12 @@ namespace Androidzy
         {
             ProcessStartInfo psi = new ProcessStartInfo(Paths.Adb, "-s " + serial + " " + args);
             psi.UseShellExecute = false; psi.CreateNoWindow = true;
+            psi.EnvironmentVariables["ANDROID_ADB_SERVER_PORT"] = Paths.AdbPort.ToString();
+            psi.EnvironmentVariables["ANDROID_USER_HOME"] = Paths.UserHome;
+            psi.EnvironmentVariables["ANDROID_SDK_HOME"] = Paths.UserHome;
+            psi.WorkingDirectory = Paths.EnvironmentRoot;
+            psi.EnvironmentVariables["TEMP"] = Paths.TempDir; psi.EnvironmentVariables["TMP"] = Paths.TempDir;
+            Directory.CreateDirectory(Paths.UserHome); Directory.CreateDirectory(Paths.TempDir);
             psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
             // adb prints some results (for example "1 file pushed") on stderr, so return both streams
             StringBuilder err = new StringBuilder();

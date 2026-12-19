@@ -6,7 +6,6 @@ using System.Management;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Microsoft.Win32;
 
 namespace Androidzy
 {
@@ -170,19 +169,6 @@ namespace Androidzy
             return "Android 14 (API 34)  -  Google Play  -  emulator " + rev;
         }
 
-        // Same switch as Settings > System > Display > Graphics > "Choose a GPU for this app".
-        public static void ApplyGpuPreference(GpuProfile p)
-        {
-            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\DirectX\UserGpuPreferences"))
-            {
-                foreach (string exe in Paths.GpuExes)
-                {
-                    if (p.WinPref > 0) k.SetValue(exe, "GpuPreference=" + p.WinPref + ";", RegistryValueKind.String);
-                    else if (k.GetValue(exe) != null) k.DeleteValue(exe, false);
-                }
-            }
-        }
-
         static void SetKey(List<string> lines, string key, string val)
         {
             for (int i = 0; i < lines.Count; i++)
@@ -288,6 +274,11 @@ namespace Androidzy
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo(Paths.Adb, "-s emulator-" + port + " emu kill");
+                psi.EnvironmentVariables["ANDROID_ADB_SERVER_PORT"] = Paths.AdbPort.ToString();
+                psi.EnvironmentVariables["ANDROID_USER_HOME"] = Paths.UserHome;
+                psi.EnvironmentVariables["ANDROID_ADB_SERVER_PORT"] = Paths.AdbPort.ToString();
+                psi.EnvironmentVariables["TEMP"] = Paths.TempDir; psi.EnvironmentVariables["TMP"] = Paths.TempDir;
+                psi.WorkingDirectory = Paths.EnvironmentRoot;
                 psi.CreateNoWindow = true; psi.UseShellExecute = false;
                 Process a = Process.Start(psi);
                 a.WaitForExit(8000);

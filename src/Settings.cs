@@ -70,7 +70,7 @@ namespace Androidzy
         {
             try
             {
-                Directory.CreateDirectory(Paths.DataRoot);
+                Directory.CreateDirectory(Paths.EnvironmentRoot);
                 File.WriteAllLines(Paths.SettingsFile, new string[]
                 {
                     "profile=" + Profile, "resolution=" + Res, "cores=" + Cores,

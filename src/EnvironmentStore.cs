@@ -8,7 +8,7 @@ namespace Androidzy
     sealed class AndroidEnvironment
     {
         public string Id;
-        public string Name;
+        public string Name { get; set; }
         public bool IsDefault { get { return Id == "default"; } }
     }
 

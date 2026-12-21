@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -18,6 +19,7 @@ namespace Androidzy
 
         ComboBox cbProfile, cbRes, cbRam, cbFps;
         NumericUpDown nudCores;
+        TextBox txtLat, txtLon, txtTz;
         CheckBox chkCold, chkSave, chkWipe, chkDebloat;
         ShareSync share;
         Label lblSub, lblDesc, lblStatus;
@@ -196,6 +198,19 @@ namespace Androidzy
             AddRow(tp, "Memory", cbRam, 28);
             AddRoot(root, MakeGroup("Display and performance", tp), SizeType.AutoSize);
 
+            // location / time zone (saved per environment and re-applied on every boot)
+            txtLat = new TextBox(); txtLon = new TextBox(); txtTz = new TextBox();
+            Label lblLoc = new Label();
+            lblLoc.Text = "Fixed on every start (latitude -90..90, longitude -180..180). " +
+                          "Time zone is an IANA name such as America/New_York; empty = this PC's time zone.";
+            lblLoc.ForeColor = SystemColors.GrayText;
+            TableLayoutPanel tl = MakeTable();
+            AddRow(tl, "Latitude", txtLat, 28);
+            AddRow(tl, "Longitude", txtLon, 28);
+            AddRow(tl, "Time zone", txtTz, 28);
+            AddRow(tl, "", lblLoc, 38);
+            AddRoot(root, MakeGroup("Location and time zone", tl), SizeType.AutoSize);
+
             // options
             chkSave = new CheckBox(); chkSave.Text = "Save state on exit (fast next start)"; chkSave.AutoSize = true;
             chkCold = new CheckBox(); chkCold.Text = "Cold boot this time"; chkCold.AutoSize = true;
@@ -257,6 +272,9 @@ namespace Androidzy
             chkSave.Checked = st.SaveOnExit && !cli.NoSave;
             chkDebloat.Checked = st.Debloat;
             chkCold.Checked = cli.Cold;
+            txtLat.Text = st.Latitude;
+            txtLon.Text = st.Longitude;
+            txtTz.Text = st.Timezone;
             EnsureShareFolder();
             cbProfile.SelectedIndexChanged += delegate
             {
@@ -526,6 +544,7 @@ namespace Androidzy
             btnStop.Enabled = running;
             btnEnvironment.Enabled = !running && !downloading;
             cbProfile.Enabled = cbRes.Enabled = nudCores.Enabled = cbRam.Enabled = cbFps.Enabled = !running;
+            txtLat.Enabled = txtLon.Enabled = txtTz.Enabled = !running;
             chkCold.Enabled = chkWipe.Enabled = chkSave.Enabled = chkDebloat.Enabled = !running;
         }
 
@@ -542,6 +561,16 @@ namespace Androidzy
                     "Wipe data", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
 
+            double lat, lon;
+            const NumberStyles coordStyle = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+            if (!double.TryParse(txtLat.Text.Trim(), coordStyle, CultureInfo.InvariantCulture, out lat) || lat < -90 || lat > 90)
+            { Error("Latitude must be a number between -90 and 90."); return; }
+            if (!double.TryParse(txtLon.Text.Trim(), coordStyle, CultureInfo.InvariantCulture, out lon) || lon < -180 || lon > 180)
+            { Error("Longitude must be a number between -180 and 180."); return; }
+            string tz = txtTz.Text.Trim();
+            if (tz.Length > 0 && !Regex.IsMatch(tz, @"^[A-Za-z0-9_+\-/]+$"))
+            { Error("Time zone must be an IANA name such as America/New_York (letters, digits, _ + - / only), or empty for this PC's time zone."); return; }
+
             GpuProfile prof = (GpuProfile)cbProfile.SelectedItem;
             Res res = Host.Resolutions[cbRes.SelectedIndex];
             st.Profile = prof.Id; st.Res = cbRes.SelectedIndex; st.Cores = (int)nudCores.Value;
@@ -549,6 +578,9 @@ namespace Androidzy
             st.Fps = Host.FpsChoices[cbFps.SelectedIndex];
             if (!cli.NoSave) st.SaveOnExit = chkSave.Checked;   // --no-save is a one-off, never persisted
             st.Debloat = chkDebloat.Checked;
+            st.Latitude = lat.ToString("0.############", CultureInfo.InvariantCulture);
+            st.Longitude = lon.ToString("0.############", CultureInfo.InvariantCulture);
+            st.Timezone = tz;
             st.Save();
             // memory guard: your choice stays saved, but this launch gets a size Windows can actually spare
             long availMb = 0;
@@ -716,7 +748,9 @@ namespace Androidzy
             {
                 if (!Phone.WaitForBoot(serial, 180000)) { say("> post-boot steps skipped: Android did not report ready"); return; }
 
-                say(Phone.SetUsLocation(serial) ? "> location set to the US (New York)" : "> could not set the location");
+                say(Phone.SetLocation(serial, st.Longitude, st.Latitude)
+                    ? "> location fixed at " + st.Latitude + ", " + st.Longitude
+                    : "> could not set the location");
                 if (st.Timezone.Length > 0) say("> time zone: " + Phone.SetTimezone(serial, st.Timezone));
                 if (st.PrivateDns.Length > 0) { Phone.SetPrivateDns(serial, st.PrivateDns); say("> encrypted DNS (Private DNS): " + st.PrivateDns); }
                 say(st.HttpProxy.Length > 0

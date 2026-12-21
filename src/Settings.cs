@@ -19,6 +19,8 @@ namespace Androidzy
         public string BootFeatures = "";   // boot-time emulator features of the last launch (decides whether the snapshot can be resumed)
         public string ShareDir = "";       // share folder chosen in the app ("" = Desktop\Androidzy Share)
         public string Timezone = "";       // IANA zone for the phone, e.g. America/New_York ("" = the PC's zone)
+        public string Latitude = Phone.UsLatitude;    // GPS position applied on every boot
+        public string Longitude = Phone.UsLongitude;
         public string PrivateDns = "";     // DNS-over-TLS host for Android's Private DNS, e.g. one.one.one.one ("" = leave as is)
         public string HttpProxy = "";      // host:port handed to the emulator's -http-proxy ("" = direct)
 
@@ -53,6 +55,8 @@ namespace Androidzy
                             case "boot_features": s.BootFeatures = v; break;
                             case "share_dir": s.ShareDir = v; break;
                             case "timezone": if (v.Length > 0) s.Timezone = v; break;
+                            case "latitude": if (v.Length > 0) s.Latitude = v; break;
+                            case "longitude": if (v.Length > 0) s.Longitude = v; break;
                             case "private_dns": if (v.Length > 0) s.PrivateDns = v; break;
                             case "http_proxy": if (v.Length > 0) s.HttpProxy = v; break;
                         }
@@ -79,6 +83,8 @@ namespace Androidzy
                     "boot_features=" + BootFeatures,
                     "share_dir=" + ShareDir,
                     "timezone=" + Timezone,
+                    "latitude=" + Latitude,
+                    "longitude=" + Longitude,
                     "private_dns=" + PrivateDns,
                     "http_proxy=" + HttpProxy
                 });

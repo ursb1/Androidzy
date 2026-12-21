@@ -64,11 +64,11 @@ namespace Androidzy
             return false;
         }
 
-        public static bool SetUsLocation(string serial)
+        public static bool SetLocation(string serial, string longitude, string latitude)
         {
             // 1 = device only: apps get the GPS position below and nothing from Google's network location service
             Adb(serial, "shell settings put secure location_mode 1", 10000);
-            string r = Adb(serial, "emu geo fix " + UsLongitude + " " + UsLatitude, 10000);
+            string r = Adb(serial, "emu geo fix " + longitude + " " + latitude, 10000);
             return r.IndexOf("OK", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
